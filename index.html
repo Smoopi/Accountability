@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Accountability</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.0.0/dist/tabler-icons.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f8f7f5;
+      --surface: #ffffff;
+      --surface2: #f2f1ef;
+      --border: rgba(0,0,0,0.09);
+      --border-md: rgba(0,0,0,0.14);
+      --text: #1a1a18;
+      --text2: #6b6a65;
+      --text3: #a09f9a;
+      --accent: #1a1a18;
+      --accent-text: #f8f7f5;
+      --warn-bg: #fef9ec;
+      --warn-border: #f0d070;
+      --warn-text: #7a5c00;
+      --success-bg: #eef7ee;
+      --success-border: #a8d8a8;
+      --success-text: #2d6e2d;
+      --danger-bg: #fdf0ef;
+      --danger-border: #f0a8a8;
+      --danger-text: #8b2222;
+      --info-bg: #eef3fb;
+      --info-border: #a8c4f0;
+      --info-text: #1a4a8b;
+      --radius: 10px;
+      --radius-sm: 7px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #141413;
+        --surface: #1e1e1c;
+        --surface2: #2a2a27;
+        --border: rgba(255,255,255,0.08);
+        --border-md: rgba(255,255,255,0.13);
+        --text: #f0ede8;
+        --text2: #8a8880;
+        --text3: #555450;
+        --accent: #f0ede8;
+        --accent-text: #141413;
+        --warn-bg: #2a2310;
+        --warn-border: #5a4a00;
+        --warn-text: #d4a800;
+        --success-bg: #112211;
+        --success-border: #2d5e2d;
+        --success-text: #7dbb7d;
+        --danger-bg: #220f0f;
+        --danger-border: #5e2222;
+        --danger-text: #d47a7a;
+        --info-bg: #0f1a2e;
+        --info-border: #1a3a6e;
+        --info-text: #7aacf0;
+      }
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .layout { display: flex; height: 100vh; overflow: hidden; }
+    .sidebar { width: 260px; flex-shrink: 0; border-right: 0.5px solid var(--border); background: var(--surface); display: flex; flex-direction: column; padding: 24px 0; }
+    .main { flex: 1; overflow-y: auto; padding: 32px 40px; }
+
+    .sidebar-header { padding: 0 20px 20px; border-bottom: 0.5px solid var(--border); margin-bottom: 16px; }
+    .sidebar-header h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.3px; }
+    .sidebar-header p { font-size: 12px; color: var(--text2); margin-top: 2px; }
+
+    .sync-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--success-border); margin-right: 4px; vertical-align: middle; }
+    .sync-dot.offline { background: var(--danger-border); }
+    .sync-dot.syncing { background: var(--warn-border); animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    .sidebar-nav { padding: 0 12px; flex: 1; overflow-y: auto; min-height: 0; }
+    .nav-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer; font-size: 14px; color: var(--text2); transition: background 0.1s; user-select: none; }
+    .nav-item:hover { background: var(--surface2); color: var(--text); }
+    .nav-item.active { background: var(--surface2); color: var(--text); font-weight: 500; }
+    .nav-item .ti { font-size: 17px; }
+    .nav-badge { margin-left: auto; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 20px; }
+    .nav-badge.warn { background: var(--warn-bg); color: var(--warn-text); }
+
+    .add-btn { margin: 12px; padding-top: 8px; border-top: 0.5px solid var(--border); }
+    .add-btn button { width: 100%; display: flex; align-items: center; gap: 8px; justify-content: center; padding: 9px; font-size: 14px; font-weight: 500; background: var(--accent); color: var(--accent-text); border: none; border-radius: var(--radius-sm); cursor: pointer; transition: opacity 0.15s; }
+    .add-btn button:hover { opacity: 0.85; }
+
+    .page-header { margin-bottom: 28px; }
+    .page-header h2 { font-size: 22px; font-weight: 600; letter-spacing: -0.4px; }
+    .page-header p { font-size: 14px; color: var(--text2); margin-top: 4px; }
+
+    .banner { border-radius: var(--radius); padding: 14px 18px; margin-bottom: 20px; font-size: 14px; display: flex; align-items: flex-start; gap: 10px; }
+    .banner .ti { font-size: 17px; margin-top: 1px; flex-shrink: 0; }
+    .banner.warn { background: var(--warn-bg); border: 0.5px solid var(--warn-border); color: var(--warn-text); }
+    .banner.info { background: var(--info-bg); border: 0.5px solid var(--info-border); color: var(--info-text); }
+
+    .section { margin-bottom: 32px; }
+    .section-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text3); margin-bottom: 10px; }
+    .section-label.warn { color: var(--warn-text); }
+
+    .task-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: flex; align-items: center; gap: 12px; cursor: pointer; transition: border-color 0.15s; margin-bottom: 6px; }
+    .task-card:hover { border-color: var(--border-md); }
+    .task-card.overdue { border-color: var(--warn-border); }
+    .task-card.done { opacity: 0.5; }
+
+    .task-check { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--border-md); flex-shrink: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: border-color 0.15s, background 0.15s; }
+    .task-check:hover { border-color: var(--success-border); background: var(--success-bg); }
+    .task-check.done { background: var(--success-bg); border-color: var(--success-border); }
+    .task-check.done .ti { color: var(--success-text); font-size: 13px; }
+    .task-check.overdue { border-color: var(--warn-border); }
+
+    .task-body { flex: 1; min-width: 0; }
+    .task-title { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .task-title.done { text-decoration: line-through; color: var(--text3); }
+    .task-meta { font-size: 12px; color: var(--text2); margin-top: 2px; display: flex; align-items: center; gap: 5px; }
+    .task-meta.overdue { color: var(--warn-text); }
+    .task-tag { font-size: 11px; background: var(--surface2); color: var(--text2); padding: 2px 8px; border-radius: 20px; border: 0.5px solid var(--border); white-space: nowrap; }
+    .task-arrow { color: var(--text3); font-size: 16px; flex-shrink: 0; }
+
+    .empty { text-align: center; padding: 60px 0; color: var(--text3); }
+    .empty .ti { font-size: 36px; display: block; margin-bottom: 12px; }
+    .empty p { font-size: 14px; }
+
+    .panel { max-width: 560px; }
+    .panel-back { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; }
+    .panel-back button.back { background: none; border: none; cursor: pointer; color: var(--text2); font-size: 20px; padding: 0; line-height: 1; }
+    .panel-back h2 { font-size: 20px; font-weight: 600; flex: 1; }
+    .panel-back button.del { background: none; border: none; cursor: pointer; color: var(--text3); font-size: 18px; padding: 0; }
+    .panel-back button.del:hover { color: var(--danger-text); }
+
+    .form-group { margin-bottom: 18px; }
+    .form-label { font-size: 13px; color: var(--text2); display: block; margin-bottom: 6px; font-weight: 500; }
+    .form-label span { color: var(--text3); font-weight: 400; }
+    input[type=text], input[type=date], input[type=time], textarea {
+      width: 100%; padding: 9px 12px; border: 0.5px solid var(--border-md); border-radius: var(--radius-sm);
+      background: var(--surface); color: var(--text); font-size: 14px; font-family: inherit; outline: none; transition: border-color 0.15s;
+    }
+    input:focus, textarea:focus { border-color: var(--accent); }
+    textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+    .submit-btn { width: 100%; padding: 10px; background: var(--accent); color: var(--accent-text); border: none; border-radius: var(--radius-sm); cursor: pointer; font-size: 14px; font-weight: 500; transition: opacity 0.15s; margin-top: 6px; }
+    .submit-btn:hover { opacity: 0.85; }
+    .submit-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    .detail-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 14px; }
+    .detail-card h3 { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+    .detail-card .notes { font-size: 14px; color: var(--text2); line-height: 1.65; margin-bottom: 14px; }
+    .detail-card .due-row { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text2); }
+    .detail-card .due-row.overdue { color: var(--warn-text); }
+    .consequence-box { background: var(--surface2); border-radius: var(--radius-sm); padding: 12px 16px; margin-bottom: 14px; font-size: 13px; border: 0.5px solid var(--border); }
+    .done-action-btn { width: 100%; padding: 10px; background: var(--success-bg); color: var(--success-text); border: 0.5px solid var(--success-border); border-radius: var(--radius-sm); cursor: pointer; font-size: 14px; font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .done-action-btn:hover { opacity: 0.85; }
+
+    /* Setup screen */
+    .setup-wrap { max-width: 520px; margin: 60px auto; padding: 0 20px; }
+    .setup-wrap h2 { font-size: 22px; font-weight: 600; margin-bottom: 8px; }
+    .setup-wrap p { font-size: 14px; color: var(--text2); margin-bottom: 24px; line-height: 1.6; }
+    .setup-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 24px; margin-bottom: 16px; }
+    .setup-card h3 { font-size: 15px; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+    .step-num { width: 22px; height: 22px; border-radius: 50%; background: var(--surface2); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; color: var(--text2); flex-shrink: 0; }
+    .setup-card code { font-family: monospace; font-size: 12px; background: var(--surface2); padding: 2px 6px; border-radius: 4px; color: var(--text); }
+    .setup-card pre { font-family: monospace; font-size: 12px; background: var(--surface2); padding: 12px 14px; border-radius: var(--radius-sm); color: var(--text); overflow-x: auto; line-height: 1.6; margin: 10px 0; }
+    .setup-card a { color: var(--info-text); text-decoration: none; }
+    .setup-card a:hover { text-decoration: underline; }
+    .save-btn { width: 100%; padding: 10px; background: var(--accent); color: var(--accent-text); border: none; border-radius: var(--radius-sm); cursor: pointer; font-size: 14px; font-weight: 500; }
+    .save-btn:hover { opacity: 0.85; }
+    .err { color: var(--danger-text); font-size: 13px; margin-top: 8px; display: none; }
+
+    @media (max-width: 640px) {
+      .sidebar { display: none; }
+      .main { padding: 20px; }
+      .form-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="root"></div>
+
+<script>
+// ─── Config ───────────────────────────────────────────────────────────────────
+
+const CONFIG_KEY = "accountability_config";
+
+function getConfig() {
+  try { return JSON.parse(localStorage.getItem(CONFIG_KEY) || "null"); } catch { return null; }
+}
+function saveConfig(cfg) {
+  localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg));
+}
+
+// ─── Supabase ─────────────────────────────────────────────────────────────────
+
+let db = null;
+
+function initSupabase(url, key) {
+  db = supabase.createClient(url, key);
+}
+
+// ─── Shame messages ───────────────────────────────────────────────────────────
+
+const SHAME = [
+  "Hey, this was supposed to be done by now. Your past self had faith in you.",
+  "Still here. Still waiting. No judgment... okay, a little.",
+  "That task isn't going to complete itself. You know this.",
+  "A gentle nudge from your past self who clearly had good intentions.",
+  "Future you is mildly disappointed. There's still time to change that.",
+  "You set this reminder for a reason. It's okay — just do it.",
+  "This has been sitting here a while. You've got this.",
+];
+const VERY_OVERDUE = [
+  "Okay, it's been a while. We both know this needs to happen.",
+  "Your past self believed in you enough to set this. Don't let them down.",
+  "This task has outlasted its welcome. Time to send it home.",
+];
+
+function shameMsg(task) {
+  const due = new Date((task.due_date||"9999-12-31")+"T"+(task.due_time||"23:59"));
+  const hrs = (Date.now() - due) / 3600000;
+  const pool = hrs > 24 ? VERY_OVERDUE : SHAME;
+  return pool[parseInt(task.id.slice(-4), 16) % pool.length];
+}
+
+// ─── State ────────────────────────────────────────────────────────────────────
+
+let tasks = [];
+let view = "list";   // list | add | detail
+let currentId = null;
+let currentNav = "all";
+let syncStatus = "synced"; // synced | syncing | offline
+
+// ─── Task helpers ─────────────────────────────────────────────────────────────
+
+function taskStatus(task) {
+  if (task.done) return "done";
+  if (!task.due_date) return "pending";
+  return new Date(task.due_date+"T"+(task.due_time||"23:59")) < new Date() ? "overdue" : "pending";
+}
+
+function dueLabel(task) {
+  if (!task.due_date) return null;
+  const due = new Date(task.due_date+"T"+(task.due_time||"23:59"));
+  const diff = due - Date.now();
+  if (diff < 0) {
+    const h = Math.floor(Math.abs(diff)/3600000);
+    if (h < 1) return "Overdue by minutes";
+    if (h < 24) return h+"h overdue";
+    return Math.floor(h/24)+"d overdue";
+  }
+  const h = Math.floor(diff/3600000);
+  if (h < 1) return "Due in <1h";
+  if (h < 24) return h+"h left";
+  return Math.floor(h/24)+"d left";
+}
+
+function fmtDate(d, t) {
+  if (!d) return "";
+  const dt = new Date(d+"T"+(t||"12:00"));
+  const date = dt.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+  return t ? date+" at "+dt.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"}) : date;
+}
+
+function newId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+}
+
+// ─── API ──────────────────────────────────────────────────────────────────────
+
+async function loadTasks() {
+  setSyncStatus("syncing");
+  const { data, error } = await db.from("tasks").select("*").order("created_at", { ascending: true });
+  if (error) { setSyncStatus("offline"); return; }
+  tasks = data;
+  setSyncStatus("synced");
+  render();
+}
+
+async function createTask(payload) {
+  setSyncStatus("syncing");
+  const task = { id: newId(), title: payload.title, notes: payload.notes||"", due_date: payload.due_date||"", due_time: payload.due_time||"", consequence: payload.consequence||"", done: false };
+  const { data, error } = await db.from("tasks").insert(task).select().single();
+  if (error) { setSyncStatus("offline"); alert("Error saving task: "+error.message); return; }
+  tasks.push(data);
+  setSyncStatus("synced");
+}
+
+async function completeTask(id) {
+  setSyncStatus("syncing");
+  const { data, error } = await db.from("tasks").update({ done: true }).eq("id", id).select().single();
+  if (error) { setSyncStatus("offline"); return; }
+  tasks = tasks.map(t => t.id===id ? data : t);
+  setSyncStatus("synced");
+}
+
+async function deleteTask(id) {
+  setSyncStatus("syncing");
+  const { error } = await db.from("tasks").delete().eq("id", id);
+  if (error) { setSyncStatus("offline"); return; }
+  tasks = tasks.filter(t => t.id!==id);
+  setSyncStatus("synced");
+}
+
+function setSyncStatus(s) {
+  syncStatus = s;
+  const dot = document.getElementById("sync-dot");
+  if (!dot) return;
+  dot.className = "sync-dot " + (s==="synced"?"":"syncing"===s?"syncing":"offline");
+  dot.title = s==="synced"?"Synced":s==="syncing"?"Syncing...":"Offline";
+}
+
+// ─── Real-time ────────────────────────────────────────────────────────────────
+
+function subscribeRealtime() {
+  db.channel("tasks-changes")
+    .on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, payload => {
+      if (payload.eventType === "INSERT") {
+        if (!tasks.find(t=>t.id===payload.new.id)) tasks.push(payload.new);
+      } else if (payload.eventType === "UPDATE") {
+        tasks = tasks.map(t => t.id===payload.new.id ? payload.new : t);
+      } else if (payload.eventType === "DELETE") {
+        tasks = tasks.filter(t => t.id!==payload.old.id);
+      }
+      updateSidebarCounts();
+      if (view==="list") renderList();
+    })
+    .subscribe();
+}
+
+// ─── Notifications ────────────────────────────────────────────────────────────
+
+const notified = new Set();
+
+function requestNotifications() {
+  if ("Notification" in window && Notification.permission === "default") {
+    Notification.requestPermission();
+  }
+}
+
+function checkNotifications() {
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  const now = new Date();
+  const soon = new Date(now.getTime() + 10 * 60 * 1000);
+  tasks.forEach(task => {
+    if (task.done || !task.due_date) return;
+    const due = new Date(task.due_date+"T"+(task.due_time||"23:59"));
+    if (due <= now && !notified.has(task.id)) {
+      notified.add(task.id);
+      new Notification("Task overdue", { body: task.title, icon: "" });
+    }
+    const upcomingKey = task.id+"_10min";
+    if (due > now && due <= soon && !notified.has(upcomingKey)) {
+      notified.add(upcomingKey);
+      new Notification("Due in 10 minutes", { body: task.title });
+    }
+  });
+}
+
+// ─── Render helpers ───────────────────────────────────────────────────────────
+
+function updateSidebarCounts() {
+  const overdue = tasks.filter(t=>taskStatus(t)==="overdue");
+  const pending = tasks.filter(t=>taskStatus(t)==="pending");
+  const sub = document.getElementById("sidebar-sub");
+  if (sub) sub.textContent = `${pending.length} upcoming · ${overdue.length} overdue`;
+  const badge = document.getElementById("badge-overdue");
+  if (badge) {
+    badge.textContent = overdue.length;
+    badge.style.display = overdue.length > 0 ? "" : "none";
+  }
+}
+
+function navigate(nav) {
+  currentNav = nav;
+  view = "list";
+  currentId = null;
+  document.querySelectorAll(".nav-item").forEach(el=>el.classList.remove("active"));
+  const el = document.getElementById("nav-"+nav);
+  if (el) el.classList.add("active");
+  renderList();
+}
+
+// ─── Main render ──────────────────────────────────────────────────────────────
+
+function render() {
+  if (view==="add") { renderAdd(); return; }
+  if (view==="detail") { renderDetail(); return; }
+  renderList();
+}
+
+function appShell(mainContent) {
+  const overdue = tasks.filter(t=>taskStatus(t)==="overdue");
+  const pending = tasks.filter(t=>taskStatus(t)==="pending");
+  document.getElementById("root").innerHTML = `
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <h1>Accountability</h1>
+          <p id="sidebar-sub"><span class="sync-dot" id="sync-dot" title="Synced"></span>${pending.length} upcoming · ${overdue.length} overdue</p>
+        </div>
+        <div class="sidebar-nav">
+          <div class="nav-item ${currentNav==="all"?"active":""}" id="nav-all" onclick="navigate('all')"><i class="ti ti-layout-list"></i> All tasks<span class="nav-badge warn" id="badge-overdue" style="display:${overdue.length>0?"":"none"}">${overdue.length}</span></div>
+          <div class="nav-item ${currentNav==="pending"?"active":""}" id="nav-pending" onclick="navigate('pending')"><i class="ti ti-clock"></i> Upcoming</div>
+          <div class="nav-item ${currentNav==="done"?"active":""}" id="nav-done" onclick="navigate('done')"><i class="ti ti-circle-check"></i> Completed</div>
+        </div>
+        <div class="add-btn"><button onclick="view='add';render()"><i class="ti ti-plus"></i> New task</button></div>
+      </aside>
+      <main class="main" id="main-area">${mainContent}</main>
+    </div>`;
+}
+
+function renderList() {
+  const overdue = tasks.filter(t=>taskStatus(t)==="overdue");
+  const pending = tasks.filter(t=>taskStatus(t)==="pending");
+  const done = tasks.filter(t=>t.done);
+
+  let groups = [];
+  if (currentNav==="all") {
+    if (overdue.length) groups.push({ label:"Overdue", cls:"warn", items:overdue });
+    if (pending.length) groups.push({ label:"Upcoming", cls:"", items:pending });
+    if (done.length) groups.push({ label:"Completed", cls:"", items:done });
+  } else if (currentNav==="pending") {
+    if (pending.length) groups.push({ label:"Upcoming", cls:"", items:pending });
+  } else {
+    if (done.length) groups.push({ label:"Completed", cls:"", items:done });
+  }
+
+  const titles = { all:"All tasks", pending:"Upcoming", done:"Completed" };
+  const counts = { all:tasks.length, pending:pending.length, done:done.length };
+
+  let html = `<div class="page-header"><h2>${titles[currentNav]}</h2><p>${counts[currentNav]} task${counts[currentNav]!==1?"s":""}</p></div>`;
+  if (currentNav==="all" && overdue.length > 0) {
+    html += `<div class="banner warn"><i class="ti ti-clock-exclamation"></i><div>You have <strong>${overdue.length}</strong> overdue ${overdue.length===1?"task":"tasks"}. Your past self had higher hopes for you.</div></div>`;
+  }
+  if (groups.length === 0) {
+    const empties = { all:"No tasks yet. Hit \"New task\" to get started.", pending:"You're all caught up.", done:"Nothing completed yet." };
+    html += `<div class="empty"><i class="ti ti-clipboard-list"></i><p>${empties[currentNav]}</p></div>`;
+  } else {
+    groups.forEach(g => {
+      html += `<div class="section"><div class="section-label ${g.cls}">${g.label}</div><div id="grp-${g.label.toLowerCase().replace(" ","-")}"></div></div>`;
+    });
+  }
+
+  appShell(html);
+
+  groups.forEach(g => {
+    const el = document.getElementById("grp-"+g.label.toLowerCase().replace(" ","-"));
+    if (el) g.items.forEach(t=>el.appendChild(makeCard(t)));
+  });
+}
+
+function makeCard(task) {
+  const status = taskStatus(task);
+  const dl = dueLabel(task);
+  const div = document.createElement("div");
+  div.className = `task-card ${status}`;
+  div.innerHTML = `
+    <div class="task-check ${task.done?"done":status==="overdue"?"overdue":""}" data-id="${task.id}">
+      ${task.done?`<i class="ti ti-check"></i>`:""}
+    </div>
+    <div class="task-body">
+      <div class="task-title ${task.done?"done":""}">${escHtml(task.title)}</div>
+      ${dl?`<div class="task-meta ${status==="overdue"?"overdue":""}"><i class="ti ti-clock" style="font-size:13px"></i>${dl}</div>`:""}
+    </div>
+    ${task.consequence?`<span class="task-tag">consequence</span>`:""}
+    <i class="ti ti-chevron-right task-arrow"></i>`;
+  div.querySelector(".task-check").onclick = async e => {
+    e.stopPropagation();
+    if (!task.done) { await completeTask(task.id); render(); }
+  };
+  div.onclick = () => { currentId=task.id; view="detail"; render(); };
+  return div;
+}
+
+function renderDetail() {
+  const task = tasks.find(t=>t.id===currentId);
+  if (!task) { view="list"; render(); return; }
+  const status = taskStatus(task);
+  const dl = dueLabel(task);
+
+  appShell(`
+    <div class="panel">
+      <div class="panel-back">
+        <button class="back" onclick="view='list';render()"><i class="ti ti-arrow-left"></i></button>
+        <h2>Task detail</h2>
+        <button class="del" id="del-btn"><i class="ti ti-trash"></i></button>
+      </div>
+      ${status==="overdue"?`<div class="banner warn"><i class="ti ti-mood-sad"></i><div>${shameMsg(task)}</div></div>`:""}
+      <div class="detail-card">
+        <h3 style="${task.done?"text-decoration:line-through;opacity:0.5":""}">${escHtml(task.title)}</h3>
+        ${task.notes?`<p class="notes">${escHtml(task.notes)}</p>`:""}
+        ${task.due_date?`<div class="due-row ${status==="overdue"?"overdue":""}"><i class="ti ti-calendar" style="font-size:15px"></i>${fmtDate(task.due_date,task.due_time)}${dl?" · "+dl:""}</div>`:""}
+      </div>
+      ${task.consequence?`<div class="consequence-box"><span style="color:var(--text2)">Consequence: </span><span>${escHtml(task.consequence)}</span></div>`:""}
+      ${!task.done?`<button class="done-action-btn" id="done-btn"><i class="ti ti-check"></i> Mark as done</button>`:`<p style="text-align:center;font-size:13px;color:var(--success-text);padding:14px"><i class="ti ti-circle-check"></i> Completed</p>`}
+    </div>`);
+
+  document.getElementById("del-btn").onclick = async () => {
+    if (confirm("Delete this task?")) { await deleteTask(task.id); view="list"; render(); }
+  };
+  const db2 = document.getElementById("done-btn");
+  if (db2) db2.onclick = async () => { await completeTask(task.id); view="list"; render(); };
+}
+
+function renderAdd() {
+  const today = new Date().toISOString().split("T")[0];
+  appShell(`
+    <div class="panel">
+      <div class="panel-back">
+        <button class="back" onclick="view='list';render()"><i class="ti ti-arrow-left"></i></button>
+        <h2>New task</h2>
+      </div>
+      <div class="form-group">
+        <label class="form-label">What do you need to do?</label>
+        <input type="text" id="f-title" placeholder="e.g. Reply to Alex's email" autofocus />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Notes <span>(optional)</span></label>
+        <textarea id="f-notes" placeholder="Any extra context..."></textarea>
+      </div>
+      <div class="form-row form-group">
+        <div>
+          <label class="form-label">Due date</label>
+          <input type="date" id="f-date" min="${today}" />
+        </div>
+        <div>
+          <label class="form-label">Due time</label>
+          <input type="time" id="f-time" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Consequence if not done <span>(optional)</span></label>
+        <input type="text" id="f-consequence" placeholder='e.g. "Donate $5 to a cause I dislike"' />
+      </div>
+      <button class="submit-btn" id="submit-btn" disabled>Add task</button>
+    </div>`);
+
+  const titleEl = document.getElementById("f-title");
+  const btnEl = document.getElementById("submit-btn");
+  titleEl.oninput = () => { btnEl.disabled = !titleEl.value.trim(); };
+  titleEl.focus();
+  btnEl.onclick = async () => {
+    btnEl.disabled = true;
+    btnEl.textContent = "Saving...";
+    await createTask({
+      title: titleEl.value.trim(),
+      notes: document.getElementById("f-notes").value.trim(),
+      due_date: document.getElementById("f-date").value,
+      due_time: document.getElementById("f-time").value,
+      consequence: document.getElementById("f-consequence").value.trim(),
+    });
+    view="list"; render();
+  };
+}
+
+// ─── Setup screen ─────────────────────────────────────────────────────────────
+
+function renderSetup(errorMsg) {
+  document.getElementById("root").innerHTML = `
+    <div class="setup-wrap">
+      <h2>Connect to Supabase</h2>
+      <p>Enter your Supabase project URL and anon key below. You only need to do this once — it's saved in your browser.</p>
+      <div class="setup-card">
+        <h3><span class="step-num">1</span> Create a free project at <a href="https://supabase.com" target="_blank">supabase.com</a></h3>
+        <p style="font-size:13px;color:var(--text2)">Sign up → New project → pick a name and region.</p>
+      </div>
+      <div class="setup-card">
+        <h3><span class="step-num">2</span> Run this SQL to create your tasks table</h3>
+        <p style="font-size:13px;color:var(--text2);margin-bottom:8px">In your project: SQL Editor → New query → paste and run:</p>
+        <pre>create table tasks (
+  id text primary key,
+  title text not null,
+  notes text default '',
+  due_date text default '',
+  due_time text default '',
+  consequence text default '',
+  done boolean default false,
+  created_at timestamptz default now()
+);
+alter table tasks enable row level security;
+create policy "Allow all" on tasks
+  for all using (true) with check (true);</pre>
+      </div>
+      <div class="setup-card">
+        <h3><span class="step-num">3</span> Paste your project credentials</h3>
+        <p style="font-size:13px;color:var(--text2);margin-bottom:12px">Find these under Project Settings → API in your Supabase dashboard.</p>
+        <div class="form-group">
+          <label class="form-label">Project URL</label>
+          <input type="text" id="setup-url" placeholder="https://xxxxxxxxxxxx.supabase.co" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Anon / public key</label>
+          <input type="text" id="setup-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5c..." />
+        </div>
+        <p id="setup-err" class="err">${errorMsg||""}</p>
+        <button class="save-btn" id="setup-save">Connect →</button>
+      </div>
+    </div>`;
+
+  document.getElementById("setup-url").style.display = "";
+  document.getElementById("setup-save").onclick = async () => {
+    const url = document.getElementById("setup-url").value.trim();
+    const key = document.getElementById("setup-key").value.trim();
+    const err = document.getElementById("setup-err");
+    if (!url || !key) { err.textContent="Both fields are required."; err.style.display="block"; return; }
+    if (!url.startsWith("https://")) { err.textContent="URL must start with https://"; err.style.display="block"; return; }
+    err.style.display="none";
+    const btn = document.getElementById("setup-save");
+    btn.textContent = "Connecting..."; btn.disabled = true;
+    initSupabase(url, key);
+    const { error } = await db.from("tasks").select("id").limit(1);
+    if (error) {
+      err.textContent = "Could not connect: "+error.message;
+      err.style.display = "block";
+      btn.textContent = "Connect →"; btn.disabled = false;
+      return;
+    }
+    saveConfig({ url, key });
+    startApp();
+  };
+}
+
+// ─── Utility ──────────────────────────────────────────────────────────────────
+
+function escHtml(s) {
+  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+
+async function startApp() {
+  await loadTasks();
+  subscribeRealtime();
+  requestNotifications();
+  setInterval(checkNotifications, 60000);
+  checkNotifications();
+  render();
+}
+
+const cfg = getConfig();
+if (cfg && cfg.url && cfg.key) {
+  initSupabase(cfg.url, cfg.key);
+  startApp();
+} else {
+  renderSetup();
+}
+</script>
+</body>
+</html>
